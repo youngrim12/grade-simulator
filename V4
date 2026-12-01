@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>학점 계산기 v4</title>
+<style>
+body{font-family:"Malgun Gothic",sans-serif;margin:0;padding:24px;background:#f5f6fa;color:#222}
+h1{margin-top:0}
+.box{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px;margin-bottom:16px;max-width:960px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}
+input,select{padding:6px;font-size:15px}
+input.credit{width:70px}
+.tabs button{padding:8px 12px;margin:0 4px 6px 0;border:1px solid #bbb;background:#fff;border-radius:6px;cursor:pointer}
+.tabs button.on{background:#1f3fbf;color:#fff;border-color:#1f3fbf}
+.stats{display:flex;gap:24px;flex-wrap:wrap}
+.stats div b{display:block;font-size:26px}
+.err{color:#c0392b;font-size:14px}
+.note{color:#666;font-size:13px}
+</style>
+</head>
+<body>
+<h1>학점 계산기 v4</h1>
+
+<div class="box">
+  <label>평점 체계
+    <select id="scale"><option value="4.5">4.5 만점</option><option value="4.3">4.3 만점</option></select>
+  </label>
+  <label style="margin-left:16px">재수강 성적 상한
+    <select id="cap"><option value="none">제한 없음</option><option value="A0">A0까지</option><option value="B+">B+까지</option></select>
+  </label>
+  <div class="stats" style="margin-top:12px">
+    <div>누적 평점<b id="cum">-</b></div>
+    <div>전공 평점<b id="maj">-</b></div>
+    <div>교양 평점<b id="gen">-</b></div>
+    <div>취득 학점<b id="earn">0</b></div>
+  </div>
+  <p id="semList"></p>
+</div>
+
+<div class="box">
+  <div class="tabs" id="tabs"></div>
+  학기 이름 <input id="semName"> <button onclick="delSem()">이 학기 삭제</button>
+  <table style="margin-top:10px">
+    <thead><tr><th>과목명</th><th>학점</th><th>구분</th><th>성적</th><th>재수강 (이전 성적)</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="err" id="err"></p>
+  <button onclick="addCourse()">과목 추가</button>
+  <p>이 학기 평점: <b id="semGpa">-</b> (전공 <span id="semMaj">-</span> / 교양 <span id="semGen">-</span>)</p>
+  <p class="note">P/NP는 평점에서 빠지고 P만 취득 학점에 들어갑니다. F는 평점에 포함되지만 취득 학점에는 빠집니다. 입력값은 자동 저장됩니다.</p>
+</div>
+
+<div class="box">
+  <h2>목표 평점 역산</h2>
+  목표 누적 평점 <input id="tgt" type="number" step="0.01" style="width:80px">
+  남은 이수 예정 학점 <input id="remain" type="number" style="width:80px">
+  <p id="tRes"></p>
+</div>
+
+<div class="box">
+  <h2>성적 변화 시뮬레이션</h2>
+  <select id="simSel"></select>
+  <table style="margin-top:10px"><thead><tr><th>이 과목 성적</th><th>학기 평점</th><th>누적 평점</th><th>변화</th></tr></thead><tbody id="simRows"></tbody></table>
+</div>
+
+<div class="box">
+  <h2>재수강 전후 비교</h2>
+  <div id="rt"></div>
+</div>
+
+<script>
+const SCALES = {
+  "4.5": {"A+":4.5,"A0":4.0,"B+":3.5,"B0":3.0,"C+":2.5,"C0":2.0,"D+":1.5,"D0":1.0,"F":0},
+  "4.3": {"A+":4.3,"A0":4.0,"A-":3.7,"B+":3.3,"B0":3.0,"B-":2.7,"C+":2.3,"C0":2.0,"C-":1.7,"D+":1.3,"D0":1.0,"D-":0.7,"F":0}
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let S = null;
+try { S = JSON.parse(localStorage.getItem("gpa-v4")); } catch(e) {}
+if (!S) S = {cap:"A0", target:4.0, remain:"", sim:"",scale:"4.5", active:0, sems:[{name:"1학년 1학기", courses:[{name:"",credit:3,type:"전공",grade:"A0"}]}]};
+const save = () => { try { localStorage.setItem("gpa-v4", JSON.stringify(S)); } catch(e) {} };
+const G = () => SCALES[S.scale];
+
+// 전체/전공/교양 평점과 취득 학점을 한 번에 계산
+// mode가 "before"면 재수강 과목을 이전 성적으로 계산
+function effGrade(x, mode){
+  if (!x.retake) return x.grade;
+  if (mode === "before") return x.prev || "F";
+  if (S.cap !== "none" && G()[x.grade] > G()[S.cap]) return S.cap;   // 재수강 상한 적용
+  return x.grade;
+}
+function stats(courses, mode){
+  const o = {c:0,p:0,mc:0,mp:0,gc:0,gp:0,earn:0};
+  for (const x of courses){
+    const cr = Number(x.credit);
+    if (!(cr > 0)) continue;
+    const g = effGrade(x, mode);
+    if (g === "NP") continue;
+    if (g === "P"){ o.earn += cr; continue; }
+    const v = G()[g] ?? 0;
+    o.c += cr; o.p += vcr;
+    if (x.type === "전공"){ o.mc += cr; o.mp += vcr; } else { o.gc += cr; o.gp += v*cr; }
+    if (g !== "F") o.earn += cr;
+  }
+  o.gpa = o.c ? o.p/o.c : null; o.maj = o.mc ? o.mp/o.mc : null; o.gen = o.gc ? o.gp/o.gc : null;
+  return o;
+}
+const fmt = v => v === null ? "-" : v.toFixed(2);
+
+function renderTabs(){
+  document.getElementById("tabs").innerHTML =
+    S.sems.map((s,i) => `<button class="${i===S.active?'on':''}" onclick="S.active=${i};render()">${esc(s.name)}</button>`).join("") +
+    `<button onclick="addSem()">+ 학기 추가</button>`;
+}
+function renderRows(){
+  const opts = g => Object.keys(G()).concat(["P","NP"]).map(x => `<option ${x===g?'selected':''}>${x}</option>`).join("");
+  const s = S.sems[S.active];
+  document.getElementById("semName").value = s.name;
+  document.getElementById("rows").innerHTML = s.courses.map((c,i) => `
+    <tr>
+      <td><input value="${esc(c.name)}" oninput="setVal(${i},'name',this.value)" placeholder="과목명"></td>
+      <td><input class="credit" type="number" min="1" max="9" value="${esc(c.credit)}" oninput="setVal(${i},'credit',this.value)"></td>
+      <td><select onchange="setVal(${i},'type',this.value)">${["전공","교양"].map(t=>`<option ${t===c.type?'selected':''}>${t}</option>`).join("")}</select></td>
+      <td><select onchange="setVal(${i},'grade',this.value)">${opts(c.grade)}</select></td>
+      <td><label><input type="checkbox" ${c.retake?'checked':''} onchange="setRetake(${i},this.checked)"> 재수강</label>
+        ${c.retake?`<select onchange="setVal(${i},'prev',this.value)">${Object.keys(G()).map(x=>`<option ${x===c.prev?'selected':''}>${x}</option>`).join("")}</select>`:''}</td>
+      <td><button onclick="delCourse(${i})">삭제</button></td>
+    </tr>`).join("") || '<tr><td colspan="6">과목이 없습니다.</td></tr>';
+}
+function setRetake(i,v){ const c=S.sems[S.active].courses[i]; c.retake=v; if(!c.prev) c.prev="C+"; render(); }
+function setVal(i,k,v){ S.sems[S.active].courses[i][k] = v; update(); }
+function addCourse(){ S.sems[S.active].courses.push({name:"",credit:3,type:"전공",grade:"A0"}); render(); }
+function delCourse(i){ S.sems[S.active].courses.splice(i,1); render(); }
+function addSem(){ const n=S.sems.length; S.sems.push({name:`${Math.floor(n/2)+1}학년 ${n%2+1}학기`, courses:[]}); S.active=n; render(); }
+function delSem(){
+  if (S.sems.length < 2) return;
+  S.sems.splice(S.active,1); S.active = Math.max(0, S.active-1); render();
+}
+document.getElementById("semName").oninput = e => { S.sems[S.active].name = e.target.value; renderTabs(); update(); };
+document.getElementById("scale").onchange = e => {
+  S.scale = e.target.value;
+  // 다른 체계에 없는 성적(A- 등)은 가장 가까운 점수로 바꿈
+  const other = SCALES[S.scale==="4.5"?"4.3":"4.5"];
+  S.sems.forEach(s => s.courses.forEach(c => {
+    if (c.grade in G() || c.grade==="P" || c.grade==="NP") return;
+    const v = other[c.grade] ?? 0;
+    c.grade = Object.keys(G()).reduce((a,b) => Math.abs(G()[b]-v) < Math.abs(G()[a]-v) ? b : a);
+  }));
+  render();
+};
+
+function update(){
+  const s = S.sems[S.active];
+  const bad = s.courses.some(c => !(Number(c.credit) >= 1 && Number(c.credit) <= 9));
+  document.getElementById("err").textContent = bad ? "학점은 1~9 사이 숫자로 입력하세요. 잘못된 행은 계산에서 빠집니다." : "";
+  const t = stats(s.courses);
+  document.getElementById("semGpa").textContent = fmt(t.gpa);
+  document.getElementById("semMaj").textContent = fmt(t.maj);
+  document.getElementById("semGen").textContent = fmt(t.gen);
+  const a = stats(S.sems.flatMap(x => x.courses));
+  document.getElementById("cum").textContent = fmt(a.gpa);
+  document.getElementById("maj").textContent = fmt(a.maj);
+  document.getElementById("gen").textContent = fmt(a.gen);
+  document.getElementById("earn").textContent = a.earn;
+  document.getElementById("semList").innerHTML = S.sems.map(x => `${esc(x.name)}: ${fmt(stats(x.courses).gpa)}`).join(" &nbsp;|&nbsp; ");
+  target(a); sim(); retake();
+  save();
+}
+function render(){ document.getElementById("scale").value = S.scale; document.getElementById("cap").value = S.cap; document.getElementById("tgt").value = S.target; document.getElementById("remain").value = S.remain; renderTabs(); renderRows(); update(); }
+
+document.getElementById("cap").onchange = e => { S.cap = e.target.value; update(); };
+document.getElementById("tgt").oninput = e => { S.target = e.target.value; update(); };
+document.getElementById("remain").oninput = e => { S.remain = e.target.value; update(); };
+document.getElementById("simSel").onchange = e => { S.sim = e.target.value; update(); };
+
+function target(a){
+  const T = Number(S.target), R = Number(S.remain), max = Math.max(...Object.values(G()));
+  const el = document.getElementById("tRes");
+  if (!(R > 0)) { el.textContent = "남은 이수 예정 학점을 입력하세요."; return; }
+  const need = (T * (a.c + R) - a.p) / R;
+  if (need > max) el.innerHTML = `남은 ${R}학점을 모두 최고 성적으로 받아도 목표에 닿지 않습니다. (필요 평균 ${need.toFixed(2)})`;
+  else if (need <= 0) el.innerHTML = `이미 목표를 넘었습니다. 남은 성적과 관계없이 ${T} 이상입니다.`;
+  else {
+    const letter = Object.keys(G()).filter(k => G()[k] >= need - 1e-9).pop();
+    el.innerHTML = `남은 ${R}학점에서 평균 <b>${need.toFixed(2)}</b> 이상 필요 → 모든 과목 <b>${letter}</b> 이상`;
+  }
+}
+
+function sim(){
+  const list = [];
+  S.sems.forEach((s,si) => s.courses.forEach((c,ci) => { if (c.grade!=="P" && c.grade!=="NP") list.push([si+":"+ci, s.name+" · "+(c.name||"이름 없음")]); }));
+  if (!list.some(x => x[0]===S.sim)) S.sim = list[0] ? list[0][0] : "";
+  document.getElementById("simSel").innerHTML = list.map(x => `<option value="${x[0]}" ${x[0]===S.sim?'selected':''}>${esc(x[1])}</option>`).join("");
+  const body = document.getElementById("simRows");
+  if (!S.sim) { body.innerHTML = '<tr><td colspan="4">과목이 없습니다.</td></tr>'; return; }
+  const [si,ci] = S.sim.split(":").map(Number), c = S.sems[si].courses[ci], orig = c.grade;
+  const all = () => stats(S.sems.flatMap(x => x.courses)).gpa;
+  const base = all();
+  body.innerHTML = Object.keys(G()).map(g => {
+    c.grade = g;
+    const sg = stats(S.sems[si].courses).gpa, cg = all(), d = cg - base;
+    return `<tr style="${g===orig?'font-weight:bold;background:#eef1ff':''}"><td>${g}</td><td>${fmt(sg)}</td><td>${fmt(cg)}</td><td>${Math.abs(d)<0.0005?'현재':(d>0?'+':'')+d.toFixed(2)}</td></tr>`;
+  }).join("");
+  c.grade = orig;
+}
+
+function retake(){
+  const all = S.sems.flatMap(x => x.courses), list = all.filter(c => c.retake);
+  const el = document.getElementById("rt");
+  if (!list.length) { el.textContent = "재수강으로 체크한 과목이 없습니다."; return; }
+  const b = stats(all,"before"), a = stats(all);
+  el.innerHTML = list.map(c => `${esc(c.name||"이름 없음")}: ${c.prev} → ${effGrade(c)}`).join("<br>") +
+    `<p>누적 평점 ${fmt(b.gpa)} → <b>${fmt(a.gpa)}</b> (${(a.gpa-b.gpa>=0?'+':'')}${(a.gpa-b.gpa).toFixed(2)})<br>전공 평점 ${fmt(b.maj)} → ${fmt(a.maj)}</p>`;
+}
+render();
+</script>
+</body>
+</html>
