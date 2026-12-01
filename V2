@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>학점 계산기 v2</title>
+<style>
+body{font-family:"Malgun Gothic",sans-serif;margin:0;padding:24px;background:#f5f6fa;color:#222}
+h1{margin-top:0}
+.box{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px;margin-bottom:16px;max-width:900px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}
+input,select{padding:6px;font-size:15px}
+input.credit{width:70px}
+.tabs button{padding:8px 12px;margin:0 4px 6px 0;border:1px solid #bbb;background:#fff;border-radius:6px;cursor:pointer}
+.tabs button.on{background:#1f3fbf;color:#fff;border-color:#1f3fbf}
+.big{font-size:32px;font-weight:bold}
+.err{color:#c0392b;font-size:14px}
+</style>
+</head>
+<body>
+<h1>학점 계산기 v2</h1>
+
+<div class="box">
+  <div>누적 평점</div>
+  <div class="big" id="cum">-</div>
+  <div id="semList"></div>
+</div>
+
+<div class="box">
+  <div class="tabs" id="tabs"></div>
+  <table>
+    <thead><tr><th>과목명</th><th>학점</th><th>성적</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="err" id="err"></p>
+  <button onclick="addCourse()">과목 추가</button>
+  <p>이 학기 평점: <b id="semGpa">-</b></p>
+</div>
+
+<script>
+const grades = {"A+":4.5,"A0":4.0,"B+":3.5,"B0":3.0,"C+":2.5,"C0":2.0,"D+":1.5,"D0":1.0,"F":0};
+
+// 학기 데이터: [{name, courses:[{name, credit, grade}]}]
+let sems = [{name:"1학기", courses:[{name:"",credit:3,grade:"A0"}]}];
+let active = 0;
+
+function gpaOf(courses){
+  let total = 0, sum = 0;
+  for (const c of courses){
+    const cr = Number(c.credit);
+    if (!(cr > 0)) continue;           // 0이나 잘못된 학점은 계산에서 제외
+    total += cr;
+    sum += cr * grades[c.grade];
+  }
+  return total ? sum / total : null;   // 과목이 없으면 null
+}
+const fmt = v => v === null ? "-" : v.toFixed(2);
+
+function renderTabs(){
+  let h = "";
+  sems.forEach((s, i) => {
+    h += `<button class="${i===active?'on':''}" onclick="active=${i};render()">${s.name}</button>`;
+  });
+  h += `<button onclick="addSem()">+ 학기 추가</button>`;
+  document.getElementById("tabs").innerHTML = h;
+}
+
+function renderRows(){
+  const opts = g => Object.keys(grades).map(x => `<option ${x===g?'selected':''}>${x}</option>`).join("");
+  document.getElementById("rows").innerHTML = sems[active].courses.map((c, i) => `
+    <tr>
+      <td><input value="${c.name.replace(/"/g,'&quot;')}" oninput="setVal(${i},'name',this.value)" placeholder="과목명"></td>
+      <td><input class="credit" type="number" min="1" max="9" value="${c.credit}" oninput="setVal(${i},'credit',this.value)"></td>
+      <td><select onchange="setVal(${i},'grade',this.value)">${opts(c.grade)}</select></td>
+      <td><button onclick="delCourse(${i})">삭제</button></td>
+    </tr>`).join("");
+}
+
+function setVal(i, k, v){ sems[active].courses[i][k] = v; update(); }
+function addCourse(){ sems[active].courses.push({name:"",credit:3,grade:"A0"}); render(); }
+function delCourse(i){ sems[active].courses.splice(i,1); render(); }
+function addSem(){ sems.push({name:(sems.length+1)+"학기", courses:[{name:"",credit:3,grade:"A0"}]}); active = sems.length-1; render(); }
+
+function update(){
+  // 입력 검사
+  const bad = sems[active].courses.some(c => !(Number(c.credit) >= 1 && Number(c.credit) <= 9));
+  document.getElementById("err").textContent = bad ? "학점은 1~9 사이 숫자로 입력하세요. 잘못된 행은 계산에서 빠집니다." : "";
+
+  document.getElementById("semGpa").textContent = fmt(gpaOf(sems[active].courses));
+  const all = sems.flatMap(s => s.courses);
+  document.getElementById("cum").textContent = fmt(gpaOf(all));
+  document.getElementById("semList").innerHTML = sems.map(s => `${s.name}: ${fmt(gpaOf(s.courses))}`).join(" &nbsp;|&nbsp; ");
+}
+
+function render(){ renderTabs(); renderRows(); update(); }
+render();
+</script>
+</body>
+</html>
