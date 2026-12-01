@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>학점 계산기 v1</title>
+<style>
+body{font-family:sans-serif;margin:30px}
+table{border-collapse:collapse}
+th,td{border:1px solid #999;padding:6px}
+</style>
+</head>
+<body>
+<h1>학점 계산기 v1</h1>
+<p>과목명, 학점, 성적을 입력하고 계산 버튼을 누르세요.</p>
+<table>
+  <thead><tr><th>과목명</th><th>학점</th><th>성적</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<br>
+<button onclick="addRow()">과목 추가</button>
+<button onclick="calc()">계산</button>
+<h2>평점: <span id="result">-</span></h2>
+
+<script>
+const grades = {"A+":4.5,"A0":4.0,"B+":3.5,"B0":3.0,"C+":2.5,"C0":2.0,"D+":1.5,"D0":1.0,"F":0};
+
+function addRow(){
+  const tr = document.createElement("tr");
+  let options = "";
+  for (const g in grades) options += "<option>" + g + "</option>";
+  tr.innerHTML =
+    '<td><input class="name"></td>' +
+    '<td><input class="credit" type="number" value="3"></td>' +
+    '<td><select class="grade">' + options + '</select></td>' +
+    '<td><button onclick="this.parentNode.parentNode.remove()">삭제</button></td>';
+  document.getElementById("rows").appendChild(tr);
+}
+
+function calc(){
+  let total = 0, sum = 0;
+  document.querySelectorAll("#rows tr").forEach(tr => {
+    const c = Number(tr.querySelector(".credit").value);
+    const g = grades[tr.querySelector(".grade").value];
+    total += c;
+    sum += c * g;
+  });
+  document.getElementById("result").textContent = (sum / total).toFixed(2);
+}
+
+addRow(); addRow(); addRow();
+</script>
+</body>
+</html>
