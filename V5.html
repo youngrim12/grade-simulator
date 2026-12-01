@@ -230,7 +230,15 @@ function st(cs,mode){const o={c:0,p:0,e:0,mc:0,mp:0,gc:0,gp:0,me:0,ge:0};
     if(M){o.mc+=cr;o.mp+=v*cr}else{o.gc+=cr;o.gp+=v*cr}
     if(g!=='F'){o.e+=cr;if(M)o.me+=cr;else o.ge+=cr}}
   o.g=o.c?o.p/o.c:NaN;o.mg=o.mc?o.mp/o.mc:NaN;o.gg=o.gc?o.gp/o.gc:NaN;return o}
-const all=mode=>st(S.sems.flatMap(s=>s.cs),mode);
+const all=mode=>{
+   const result=[],name=c=>c.n.replace(/\s*\(재수강\)\s*/g,'').trim();
+   for(const c of S.sems.flatMap(s=>s.cs)){
+      if(c.r&&name(c)){
+         const i=result.findLastIndex(x=>name(x)===name(c)&&+x.c===+c.c&&x.t===c.t);
+         if(i!==-1){if(mode==='before')continue;result.splice(i,1)}
+    }
+      result.push(c)}
+   return st(result,mode)};
 const short=(n,i)=>{const m=String(n).match(/(\d)\s학년\s*(\d)/);return m?`${m[1]}-${m[2]}`:`${i+1}학기`};
 
 function rTabs(){$('#tabs').innerHTML=S.sems.map((s,i)=>`<button class="tab${i===S.active?' on':''}" data-tab="${i}">${esc(s.name||'이름 없음')}<small class="num">${f2(st(s.cs).g)}</small></button>`).join('')+'<button class="tab add" id="addSem">+ 학기 추가</button>'}
@@ -248,7 +256,15 @@ function rSimSel(){const o=[];S.sems.forEach((s,si)=>s.cs.forEach((c,ci)=>{if(c.
   $('#simSel').innerHTML=o.map(x=>`<option value="${x[0]}"${x[0]===S.sim?' selected':''}>${esc(x[1])}</option>`).join('')||'<option>성적이 있는 과목이 없어요</option>'}
 
 function draw(){const svg=$('#chart'),W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
-  const pts=[];let acc={c:0,p:0};S.sems.forEach((s,i)=>{const o=st(s.cs);acc.c+=o.c;acc.p+=o.p;if(o.c)pts.push({l:short(s.name,i),g:o.g,cu:acc.p/acc.c})});
+   const pts=[];
+   S.sems.forEach((s,i)=>{
+      const o=st(s.cs),result=[],name=c=>c.n.replace(/\s*\(재수강\)\s*/g,'').trim();
+      for(const c of S.sems.slice(0,i+1).flatMap(s=>s.cs)){
+         if(c.r&&name(c)){
+            const j=result.findLastIndex(x=>name(x)===name(c)&&+x.c===+c.c&&x.t===c.t);
+            if(j!==-1)result.splice(j,1)}
+         result.push(c)}
+      if(o.c)pts.push({l:short(s.name,i),g:o.g,cu:st(result).g})});
   if(!pts.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" fill="#fff" text-anchor="middle" font-size="15">과목을 입력하면 그래프가 그려져요</text>`;return}
   const mx=top(),mn=Math.max(0,Math.floor((Math.min(...pts.map(p=>Math.min(p.g,p.cu)))-.4)*2)/2),L=34,R=16,T=24,B=30;
   const x=i=>pts.length===1?(L+W-R)/2:L+i*(W-L-R)/(pts.length-1),y=v=>T+(mx-v)/(mx-mn||1)*(H-T-B);
