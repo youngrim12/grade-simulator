@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>대학생 학점 시뮬레이터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분하고 정확한 학사 도구 — 숫자가 주인공
+   IDEA: 성적증명서와 학사 시간표, 한 장의 기록지처럼
+   PICTURE: 상단 코발트 띠 위의 큰 누적 평점과 학기별 평점 그래프
+   COLOUR and TYPE: 코발트 #1f3fbf, 흰 바탕, 산호 강조 / Space Grotesk 숫자 + IBM Plex Sans KR
+   LAYOUT: 결과 띠 → 학기 편집표 → 도구 카드 그리드 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0f20);--ink:light-dark(#14161f,#e8ebf7);--mut:light-dark(#596078,#9aa2c0);
+--blue:light-dark(#1f3fbf,#1a2f8a);--acc:light-dark(#1f3fbf,#8ea2ff);--pale:light-dark(#eef1ff,#141a35);
+--line:light-dark(#d8dcec,#28305a);--coral:light-dark(#d9452d,#ff7f68);--ok:light-dark(#0d7f57,#52d39d);--card:light-dark(#fff,#10152b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.num{font-family:"Space Grotesk","IBM Plex Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+.hero{background:var(--blue);color:#fff}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:clamp(20px,4vw,56px);align-items:stretch}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 8px;text-wrap:balance;font-weight:700}
+.sub{opacity:.85;margin:0 0 24px;max-width:40ch}
+.big{font-size:clamp(64px,10vw,104px);line-height:1;font-weight:700;letter-spacing:-.02em}
+.big small{font-size:.3em;opacity:.75;font-weight:500;margin-left:6px}
+.lab{font-size:14px;opacity:.85}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.chip{background:rgba(255,255,255,.12);border-radius:10px;padding:8px 14px}
+.chip b{display:block;font-size:22px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:18px;font-size:13px;margin-top:6px;opacity:.9}
+.legend i{display:inline-block;width:18px;height:3px;background:#fff;vertical-align:middle;margin-right:6px}
+.legend i.d{background:repeating-linear-gradient(90deg,#ffb4a5 0 5px,transparent 5px 9px)}
+h2{font-size:22px;line-height:1.2;margin:0 0 4px}
+.hint{color:var(--mut);font-size:14px;margin:0 0 14px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px}
+.tab{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer;min-height:44px;text-align:left}
+.tab small{display:block;font-size:13px;color:var(--mut)}
+.tab.on{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0b0f20)}.tab.on small{color:inherit;opacity:.8}
+.tab.add{border-style:dashed;color:var(--acc)}
+.edhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.edhead input{flex:1 1 200px;font-weight:600}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--acc);vertical-align:middle}
+button{font:inherit;cursor:pointer}
+.btn{border:0;border-radius:10px;background:var(--acc);color:light-dark(#fff,#0b0f20);padding:10px 16px;min-height:44px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.btn.warn{background:transparent;color:var(--coral);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;color:var(--mut);font-weight:500;text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.rt label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:15px;min-height:44px}
+td.rt{min-width:120px}
+.x{border:0;background:none;color:var(--mut);font-size:24px;width:44px;height:44px;border-radius:8px}.x:hover{color:var(--coral);background:var(--pale)}
+.empty{color:var(--mut);text-align:center;padding:24px}
+.edfoot{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;justify-content:space-between}
+.edfoot div{display:flex;flex-wrap:wrap;gap:10px}
+.semsum{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;padding:12px 16px;background:var(--pale);border-radius:10px;font-size:15px}
+.semsum b{font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--card)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+label.f{font-size:14px;color:var(--mut);display:block}
+.res{margin-top:6px;padding:14px 16px;border-radius:10px;background:var(--pale)}
+.res .v{font-size:36px;font-weight:700;line-height:1.1}
+.bad{color:var(--coral)}.good{color:var(--ok)}
+.sr{display:grid;grid-template-columns:44px minmax(0,1fr) 52px 52px 56px;gap:8px;align-items:center;padding:4px 6px;border-radius:8px;font-size:15px}
+.sr.h{color:var(--mut);font-size:13px}
+.sr.cur{background:var(--pale);font-weight:600}
+.sr span:nth-child(n+3){text-align:right}
+.bar{height:10px;background:var(--pale);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.sr.cur .bar{background:var(--card)}
+.list{margin:0;padding:0;list-style:none}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pill{font-size:13px;padding:2px 10px;border-radius:20px;white-space:nowrap;font-weight:600}
+.pill.y{background:light-dark(#dff5ea,#123326);color:var(--ok)}.pill.n{background:light-dark(#fde6e1,#3a1a14);color:var(--coral)}
+.prog{margin-bottom:14px}.prog .t{display:flex;justify-content:space-between;font-size:15px;margin-bottom:4px}
+.prog .bar{height:12px}
+.cmp{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:8px;margin-top:12px}
+.cmp .v{font-size:32px;font-weight:700}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+footer{color:var(--mut);font-size:13px}
+@media(max-width:760px){.hero .wrap{grid-template-columns:1fr}.fig{min-height:240px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mut);line-height:44px}.stack td:empty{display:none}.stack td.empty{padding-inline-start:0}.stack td.empty::before{display:none}.sr{grid-template-columns:40px minmax(0,1fr) 46px 46px 50px;font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .35s ease}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>대학생 학점 시뮬레이터</h1>
+      <p class="sub">예상 성적을 넣으면 학기·누적 평점부터 장학금, 졸업까지 바로 계산돼요.</p>
+      <div class="lab">전체 누적 평점</div>
+      <div class="big num" id="cum">0.00<small>/ 4.5</small></div>
+      <div class="chips">
+        <div class="chip"><span class="lab">전공 평점</span><b class="num" id="hMaj">–</b></div>
+        <div class="chip"><span class="lab">교양 평점</span><b class="num" id="hGen">–</b></div>
+        <div class="chip"><span class="lab">취득 학점</span><b class="num" id="hEarn">0</b></div>
+        <div class="chip"><span class="lab">졸업까지</span><b class="num" id="hLeft">–</b></div>
+      </div>
+    </div>
+    <div>
+      <div class="fig" id="fig"><svg id="chart" role="img" aria-label="학기별 평점 변화 그래프"></svg></div>
+      <div class="legend"><span><i></i>학기 평점</span><span><i class="d"></i>누적 평점</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band"><div class="wrap">
+  <h2>학기별 과목 입력</h2>
+  <p class="hint">과목명, 이수학점, 구분, 예상 성적을 입력하세요. 재수강 과목은 체크하고 이전 성적을 고르면 비교에 반영돼요. 입력값은 이 브라우저에 자동 저장돼요.</p>
+  <div class="tabs" id="tabs"></div>
+  <div class="edhead">
+    <input id="semName" aria-label="학기 이름">
+    <button class="btn warn" id="delSem">이 학기 삭제</button>
+  </div>
+  <table class="stack">
+    <thead><tr><th>과목명</th><th style="width:90px">학점</th><th style="width:100px">구분</th><th style="width:110px">예상 성적</th><th style="width:190px">재수강</th><th style="width:50px"></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="edfoot">
+    <div><button class="btn" id="addC">+ 과목 추가</button><button class="btn ghost" id="undo" hidden>삭제 취소</button></div>
+  </div>
+  <div class="semsum" id="semsum"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid">
+  <div class="card">
+    <h2>목표 평점 역산</h2>
+    <p class="hint">남은 학점에서 평균 몇 점을 받아야 목표 누적 평점에 닿는지 계산해요.</p>
+    <div class="row2">
+      <div><label class="f" for="tgt">목표 누적 평점</label><input id="tgt" type="number" step="0.01" min="0"></div>
+      <div><label class="f" for="plan">남은 이수 예정 학점</label><input id="plan" type="number" min="0" step="1"></div>
+    </div>
+    <div class="res" id="tRes"></div>
+  </div>
+
+  <div class="card">
+    <h2>성적 변화 시뮬레이션</h2>
+    <p class="hint">한 과목의 성적이 바뀌면 평점이 어떻게 달라지는지 봐요.</p>
+    <select id="simSel" aria-label="시뮬레이션할 과목"></select>
+    <div id="sim" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h2>재수강 전후 비교</h2>
+    <p class="hint">재수강으로 이전 성적이 새 성적으로 바뀔 때의 차이예요.</p>
+    <div id="rt"></div>
+  </div>
+
+  <div class="card">
+    <h2>장학금 기준 확인</h2>
+    <p class="hint">학기 평점과 취득 학점이 기준을 넘는지 학기별로 확인해요.</p>
+    <div class="row2">
+      <div><label class="f" for="schG">기준 학기 평점</label><input id="schG" type="number" step="0.01" min="0"></div>
+      <div><label class="f" for="schC">최소 취득 학점</label><input id="schC" type="number" min="0"></div>
+    </div>
+    <ul class="list" id="sch"></ul>
+  </div>
+
+  <div class="card">
+    <h2>졸업 요건</h2>
+    <p class="hint">학교 요람에 맞게 필요 학점을 고쳐 쓰세요.</p>
+    <div class="row2" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div><label class="f" for="gT">졸업</label><input id="gT" type="number" min="0"></div>
+      <div><label class="f" for="gM">전공</label><input id="gM" type="number" min="0"></div>
+      <div><label class="f" for="gG">교양</label><input id="gG" type="number" min="0"></div>
+    </div>
+    <div id="grad"></div>
+  </div>
+
+  <div class="card">
+    <h2>설정</h2>
+    <p class="hint">학교마다 다른 성적 체계와 재수강 규정을 맞춰요.</p>
+    <div class="row2">
+      <div><label class="f" for="scale">평점 만점</label><select id="scale"><option value="4.5">4.5 만점 (A+ 4.5)</option><option value="4.3">4.3 만점 (A+ 4.3)</option></select></div>
+      <div><label class="f" for="cap">재수강 성적 상한</label><select id="cap"><option value="none">제한 없음</option><option value="A0">A0까지</option><option value="B+">B+까지</option></select></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">
+      <button class="btn ghost" id="sample">예시 데이터 불러오기</button>
+      <button class="btn warn" id="reset">전체 초기화</button>
+    </div>
+    <p class="note">P/NP 과목은 평점에서 빠지고 P만 취득 학점에 들어가요. F는 평점에는 포함되지만 취득 학점에는 빠져요.</p>
+  </div>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">처음 보이는 성적은 예시 데이터예요. 실제 계산 규정은 소속 학교 학칙을 확인하세요.</div></footer>
+</main>
+
+<script>
+{
+const SC={'4.5':[['A+',4.5],['A0',4],['B+',3.5],['B0',3],['C+',2.5],['C0',2],['D+',1.5],['D0',1],['F',0]],
+'4.3':[['A+',4.3],['A0',4],['A-',3.7],['B+',3.3],['B0',3],['B-',2.7],['C+',2.3],['C0',2],['C-',1.7],['D+',1.3],['D0',1],['D-',.7],['F',0]]};
+const KEY='gpa-sim-v1';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=x=>Number.isFinite(x)?x.toFixed(2):'–';
+const mk=(n,c,t,g,r,pg)=>({n,c,t,g,r:!!r,pg:pg||'C+'});
+const sample=()=>({scale:'4.5',cap:'A0',total:130,major:66,gen:36,schG:3.5,schC:15,target:3.8,plan:'',active:3,sim:'3:0',sems:[
+{name:'1학년 1학기',cs:[mk('대학글쓰기',2,'교양','A0'),mk('미적분학',3,'교양','B+'),mk('프로그래밍기초',3,'전공','A+'),mk('컴퓨터개론',3,'전공','B0'),mk('영어회화',2,'교양','P'),mk('일반물리',3,'교양','C+')]},
+{name:'1학년 2학기',cs:[mk('선형대수',3,'교양','B0'),mk('자료구조',3,'전공','A0'),mk('객체지향프로그래밍',3,'전공','B+'),mk('철학의 이해',3,'교양','A+'),mk('일반물리 (재수강)',3,'교양','A0',1,'C+'),mk('체육',1,'교양','P')]},
+{name:'2학년 1학기',cs:[mk('알고리즘',3,'전공','B+'),mk('컴퓨터구조',3,'전공','A0'),mk('이산수학',3,'전공','A+'),mk('확률과 통계',3,'교양','B0'),mk('경제학원론',3,'교양','A0'),mk('글로벌영어',2,'교양','B+')]},
+{name:'2학년 2학기',cs:[mk('운영체제',3,'전공','B+'),mk('데이터베이스',3,'전공','A0'),mk('네트워크',3,'전공','B0'),mk('소프트웨어공학',3,'전공','A0'),mk('심리학개론',3,'교양','A+'),mk('창업과 혁신',2,'교양','B+')]}]});
+const blank=()=>({...sample(),active:0,sim:'',sems:[{name:'1학년 1학기',cs:[mk('',3,'전공','A0')]}]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.sems)||!S.sems.length)S=sample();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let last=null,armed=null;
+
+const sc=()=>SC[S.scale]||SC['4.5'];
+const top=()=>sc()[0][1];
+const pt=g=>{const r=sc().find(x=>x[0]===g);return r?r[1]:null};
+const near=g=>{if(g==='P'||g==='NP'||pt(g)!==null)return g;const o=SC[S.scale==='4.5'?'4.3':'4.5'].find(x=>x[0]===g),v=o?o[1]:0;return sc().reduce((a,b)=>Math.abs(b[1]-v)<Math.abs(a[1]-v)?b:a)[0]};
+const opts=(sel,pf)=>sc().map(x=>x[0]).concat(pf?['P','NP']:[]).map(g=>`<option${g===sel?' selected':''}>${g}</option>`).join('');
+const eff=(c,mode)=>{let g=mode==='before'&&c.r?c.pg:c.g;if(mode!=='before'&&c.r&&S.cap!=='none'&&pt(g)!==null&&pt(g)>pt(S.cap))g=S.cap;return g};
+function st(cs,mode){const o={c:0,p:0,e:0,mc:0,mp:0,gc:0,gp:0,me:0,ge:0};
+  for(const x of cs){const cr=Math.max(+x.c||0,0),g=eff(x,mode),M=x.t==='전공';
+    if(g==='NP')continue;
+    if(g==='P'){o.e+=cr;if(M)o.me+=cr;else o.ge+=cr;continue}
+    const v=pt(g)??0;o.c+=cr;o.p+=vcr;
+    if(M){o.mc+=cr;o.mp+=vcr}else{o.gc+=cr;o.gp+=vcr}
+    if(g!=='F'){o.e+=cr;if(M)o.me+=cr;else o.ge+=cr}}
+  o.g=o.c?o.p/o.c:NaN;o.mg=o.mc?o.mp/o.mc:NaN;o.gg=o.gc?o.gp/o.gc:NaN;return o}
+const all=mode=>st(S.sems.flatMap(s=>s.cs),mode);
+const short=(n,i)=>{const m=String(n).match(/(\d)\s학년\s*(\d)/);return m?`${m[1]}-${m[2]}`:`${i+1}학기`};
+
+function rTabs(){$('#tabs').innerHTML=S.sems.map((s,i)=>`<button class="tab${i===S.active?' on':''}" data-tab="${i}">${esc(s.name||'이름 없음')}<small class="num">${f2(st(s.cs).g)}</small></button>`).join('')+'<button class="tab add" id="addSem">+ 학기 추가</button>'}
+function rEd(){const s=S.sems[S.active];$('#semName').value=s.name;
+  $('#rows').innerHTML=s.cs.map((c,i)=>`<tr data-i="${i}">
+  <td><input data-k="n" value="${esc(c.n)}" placeholder="과목명" aria-label="과목명"></td>
+  <td><input data-k="c" type="number" min="0" max="9" step="0.5" value="${esc(c.c)}" aria-label="이수학점"></td>
+  <td><select data-k="t" aria-label="구분">${['전공','교양'].map(t=>`<option${t===c.t?' selected':''}>${t}</option>`).join('')}</select></td>
+  <td><select data-k="g" aria-label="예상 성적">${opts(c.g,1)}</select></td>
+  <td class="rt"><label><input type="checkbox" data-k="r"${c.r?' checked':''}> 재수강</label>${c.r?`<select data-k="pg" aria-label="이전 성적">${opts(c.pg)}</select>`:''}</td>
+  <td><button class="x" data-del="${i}" aria-label="과목 삭제">×</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">아직 과목이 없어요. 아래에서 추가해 보세요.</td></tr>';
+  $('#delSem').textContent='이 학기 삭제';armed=null}
+function rSimSel(){const o=[];S.sems.forEach((s,si)=>s.cs.forEach((c,ci)=>{if(c.g!=='P'&&c.g!=='NP')o.push([`${si}:${ci}`,`${short(s.name,si)} · ${c.n||'이름 없는 과목'}`])}));
+  if(!o.some(x=>x[0]===S.sim))S.sim=o[0]?o[0][0]:'';
+  $('#simSel').innerHTML=o.map(x=>`<option value="${x[0]}"${x[0]===S.sim?' selected':''}>${esc(x[1])}</option>`).join('')||'<option>성적이 있는 과목이 없어요</option>'}
+
+function draw(){const svg=$('#chart'),W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const pts=[];let acc={c:0,p:0};S.sems.forEach((s,i)=>{const o=st(s.cs);acc.c+=o.c;acc.p+=o.p;if(o.c)pts.push({l:short(s.name,i),g:o.g,cu:acc.p/acc.c})});
+  if(!pts.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" fill="#fff" text-anchor="middle" font-size="15">과목을 입력하면 그래프가 그려져요</text>`;return}
+  const mx=top(),mn=Math.max(0,Math.floor((Math.min(...pts.map(p=>Math.min(p.g,p.cu)))-.4)2)/2),L=34,R=16,T=24,B=30;
+  const x=i=>pts.length===1?(L+W-R)/2:L+i(W-L-R)/(pts.length-1),y=v=>T+(mx-v)/(mx-mn||1)*(H-T-B);
+  let g='';for(let v=mn;v<=mx+1e-9;v+=.5)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.18)"/><text x="${L-8}" y="${y(v)+4}" fill="rgba(255,255,255,.75)" font-size="13" text-anchor="end">${v.toFixed(1)}</text>`;
+  const line=k=>pts.map((p,i)=>`${i?'L':'M'}${x(i)},${y(p[k])}`).join('');
+  const small=W<520;
+  g+=`<path d="${line('cu')}" fill="none" stroke="#ffb4a5" stroke-width="2.5" stroke-dasharray="6 5"/><path d="${line('g')}" fill="none" stroke="#fff" stroke-width="3"/>`;
+  g+=pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.g)}" r="5.5" fill="#fff"/><text x="${x(i)}" y="${y(p.g)-12}" fill="#fff" font-size="${small?13:14}" font-weight="700" text-anchor="middle">${p.g.toFixed(2)}</text><text x="${x(i)}" y="${H-8}" fill="rgba(255,255,255,.8)" font-size="13" text-anchor="middle">${esc(p.l)}</text>`).join('');
+  svg.innerHTML=g}
+const ro=new ResizeObserver(draw);ro.observe($('#fig'));
+
+function calc(){const a=all(),s=S.sems[S.active],o=st(s.cs);
+  $('#cum').innerHTML=`${f2(a.g)}<small>/ ${S.scale}</small>`;
+  $('#hMaj').textContent=f2(a.mg);$('#hGen').textContent=f2(a.gg);$('#hEarn').textContent=a.e;
+  const left=Math.max(S.total-a.e,0);$('#hLeft').textContent=left?left+'학점':'충족';
+  $('#semsum').innerHTML=`<span>학기 평점 <b class="num">${f2(o.g)}</b></span><span>전공 <b class="num">${f2(o.mg)}</b></span><span>교양 <b class="num">${f2(o.gg)}</b></span><span>신청 <b class="num">${s.cs.reduce((t,c)=>t+(+c.c||0),0)}</b>학점 · 취득 <b class="num">${o.e}</b>학점</span>`;
+  rTabs();draw();target(a,left);sim();retake();sch();grad(a);save()}
+
+function target(a,left){const rem=S.plan!==''&&+S.plan>0?+S.plan:left,T=+S.target,m=top();
+  $('#plan').placeholder=`졸업까지 ${left}`;
+  let h;
+  if(!rem)h=`<div>남은 학점이 없어요. 남은 이수 예정 학점을 입력하세요.</div>`;
+  else if(T>m)h=`<div class="bad">목표가 만점(${m})보다 높아요.</div>`;
+  else{const need=(T*(a.c+rem)-a.p)/rem,best=(a.p+m*rem)/(a.c+rem);
+    if(need>m)h=`<div class="lab">남은 ${rem}학점 평균 필요</div><div class="v num bad">${need.toFixed(2)}</div><div>만점을 받아도 어려워요. 최고로 올릴 수 있는 누적 평점은 <b class="num">${best.toFixed(2)}</b>이에요.</div>`;
+    else if(need<=0)h=`<div class="v good">이미 안정권</div><div>남은 ${rem}학점 성적과 관계없이 목표 ${T.toFixed(2)} 이상을 유지해요.</div>`;
+    else{const L=[...sc()].reverse().find(x=>x[1]>=need-1e-9);h=`<div class="lab">남은 ${rem}학점 평균 필요</div><div class="v num">${need.toFixed(2)}</div><div>모든 과목을 <b>${L[0]}</b> 이상으로 받으면 돼요. 지금 누적 ${f2(a.g)}에서 ${(T-(a.g||0)>=0?'+':'')}${(T-(a.g||0)).toFixed(2)}.</div>`}}
+  $('#tRes').innerHTML=h}
+
+function sim(){rSimSel();const [si,ci]=S.sim.split(':').map(Number),c=S.sems[si]?.cs[ci];
+  if(!c){$('#sim').innerHTML='<p class="hint">성적이 있는 과목을 먼저 입력하세요.</p>';return}
+  const org=c.g,base=all().g,m=top();
+  const rows=sc().map(([L])=>{c.g=L;const sg=st(S.sems[si].cs).g,cg=all().g;return {L,sg,cg}});c.g=org;
+  $('#sim').innerHTML=`<div class="sr h"><span>성적</span><span>누적 평점</span><span>학기</span><span>누적</span><span>변화</span></div>`+rows.map(r=>{const d=r.cg-base;return `<div class="sr${r.L===eff(c)?' cur':''}"><b>${r.L}</b><span class="bar"><i style="width:${(r.cg/m*100).toFixed(1)}%"></i></span><span class="num">${f2(r.sg)}</span><span class="num">${f2(r.cg)}</span><span class="num ${d>0.0005?'good':d<-0.0005?'bad':''}">${Math.abs(d)<0.0005?'현재':(d>0?'+':'')+d.toFixed(2)}</span></div>`}).join('')+(c.r&&S.cap!=='none'?`<p class="note">재수강 과목이라 ${S.cap} 상한이 적용돼요.</p>`:'')}
+
+function retake(){const L=[];S.sems.forEach((s,si)=>s.cs.forEach(c=>{if(c.r)L.push([s,si,c])}));
+  if(!L.length){$('#rt').innerHTML='<p class="hint" style="margin:0">아직 재수강으로 체크한 과목이 없어요. 과목 행의 재수강을 체크하고 이전 성적을 고르면 여기서 비교돼요.</p>';return}
+  const b=all('before'),a=all(),d=a.g-b.g;
+  $('#rt').innerHTML=`<ul class="list">${L.map(([s,si,c])=>`<li><span>${esc(c.n||'이름 없는 과목')} <span class="hint">${esc(short(s.name,si))}</span></span><span class="num">${c.pg} → <b>${eff(c)}</b>${eff(c)!==c.g?` <span class="hint">(${c.g}, 상한)</span>`:''}</span></li>`).join('')}</ul>
+  <div class="cmp"><div><div class="lab">재수강 전</div><div class="v num">${f2(b.g)}</div></div><div class="num ${d>=0?'good':'bad'}" style="font-weight:700">${d>=0?'+':''}${d.toFixed(2)}</div><div><div class="lab">재수강 후</div><div class="v num">${f2(a.g)}</div></div></div>
+  <p class="note">전공 평점 ${f2(b.mg)} → ${f2(a.mg)} · 교양 평점 ${f2(b.gg)} → ${f2(a.gg)}</p>`}
+
+function sch(){$('#sch').innerHTML=S.sems.map((s,i)=>{const o=st(s.cs),okG=o.g>=+S.schG,okC=o.e>=+S.schC,ok=okG&&okC;
+  return `<li><span>${esc(s.name||short(s.name,i))}<br><span class="hint num">평점 ${f2(o.g)} · ${o.e}학점${ok?'':' — '+[okG?'':`평점 ${f2(+S.schG-(o.g||0))} 부족`,okC?'':`${+S.schC-o.e}학점 부족`].filter(Boolean).join(', ')}</span></span><span class="pill ${ok?'y':'n'}">${ok?'충족':'미달'}</span></li>`}).join('')}
+
+function grad(a){const P=(t,v,n)=>{const p=n?Math.min(v/n*100,100):100;return `<div class="prog"><div class="t"><span>${t}</span><span class="num">${v} / ${n}학점 ${v>=n?'<b class="good">충족</b>':`<span class="bad">${n-v} 남음</span>`}</span></div><div class="bar"><i style="width:${p.toFixed(1)}%"></i></div></div>`};
+  const left=Math.max(S.total-a.e,0);
+  $('#grad').innerHTML=P('전체',a.e,+S.total)+P('전공',a.me,+S.major)+P('교양',a.ge,+S.gen)+`<p class="note">${left?`한 학기 18학점씩 들으면 약 <b>${Math.ceil(left/18)}학기</b>, 15학점씩이면 약 <b>${Math.ceil(left/15)}학기</b> 더 필요해요.`:'졸업 학점을 모두 채웠어요.'}</p>`}
+
+function fillSet(){$('#tgt').value=S.target;$('#plan').value=S.plan;$('#schG').value=S.schG;$('#schC').value=S.schC;$('#gT').value=S.total;$('#gM').value=S.major;$('#gG').value=S.gen;$('#scale').value=S.scale;$('#cap').value=S.cap}
+function full(){if(S.active>=S.sems.length)S.active=S.sems.length-1;fillSet();rEd();calc()}
+
+$('#rows').addEventListener('input',e=>{const k=e.target.dataset.k,tr=e.target.closest('tr');if(!k||!tr)return;const c=S.sems[S.active].cs[+tr.dataset.i];
+  if(k==='r'){c.r=e.target.checked;rEd();calc();return}c[k]=e.target.value;calc()});
+$('#rows').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const i=+b.dataset.del;last={s:S.active,i,c:S.sems[S.active].cs.splice(i,1)[0]};$('#undo').hidden=false;rEd();calc()});
+$('#undo').onclick=()=>{if(!last)return;const s=S.sems[last.s];if(s){s.cs.splice(last.i,0,last.c);S.active=last.s}last=null;$('#undo').hidden=true;rEd();calc()};
+$('#addC').onclick=()=>{S.sems[S.active].cs.push(mk('',3,'전공','A0'));rEd();calc();const r=$('#rows').querySelectorAll('input[data-k=n]');r[r.length-1]?.focus()};
+$('#tabs').addEventListener('click',e=>{if(e.target.closest('#addSem')){const n=S.sems.length,y=Math.floor(n/2)+1,h=n%2+1;S.sems.push({name:`${y}학년 ${h}학기`,cs:[mk('',3,'전공','A0')]});S.active=n;rEd();calc();return}
+  const t=e.target.closest('[data-tab]');if(t){S.active=+t.dataset.tab;rEd();calc()}});
+$('#semName').addEventListener('input',e=>{S.sems[S.active].name=e.target.value;calc()});
+$('#delSem').onclick=e=>{if(S.sems.length<2){e.target.textContent='학기가 하나뿐이라 삭제할 수 없어요';return}
+  if(armed!=='sem'){armed='sem';e.target.textContent='한 번 더 누르면 삭제';return}S.sems.splice(S.active,1);S.active=Math.max(0,S.active-1);last=null;$('#undo').hidden=true;rEd();calc()};
+const bind=(id,k)=>$(id).addEventListener('input',e=>{S[k]=e.target.value;calc()});
+bind('#tgt','target');bind('#plan','plan');bind('#schG','schG');bind('#schC','schC');bind('#gT','total');bind('#gM','major');bind('#gG','gen');bind('#cap','cap');
+$('#simSel').addEventListener('change',e=>{S.sim=e.target.value;calc()});
+$('#scale').addEventListener('change',e=>{S.scale=e.target.value;S.sems.forEach(s=>s.cs.forEach(c=>{c.g=near(c.g);c.pg=near(c.pg)}));if(+S.target>top())S.target=top();full()});
+$('#sample').onclick=()=>{S=sample();last=null;$('#undo').hidden=true;full()};
+$('#reset').onclick=e=>{if(armed!=='reset'){armed='reset';e.target.textContent='한 번 더 누르면 모두 지워져요';return}S=blank();armed=null;e.target.textContent='전체 초기화';last=null;$('#undo').hidden=true;full()};
+full();
+}
+</script>
+</body>
+</html>
