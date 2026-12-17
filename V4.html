@@ -100,7 +100,7 @@ function stats(courses, mode){
     if (g === "NP") continue;
     if (g === "P"){ o.earn += cr; continue; }
     const v = G()[g] ?? 0;
-    o.c += cr; o.p += vcr;
+    o.c += cr; o.p += v*cr;
     if (x.type === "전공"){ o.mc += cr; o.mp += vcr; } else { o.gc += cr; o.gp += v*cr; }
     if (g !== "F") o.earn += cr;
   }
