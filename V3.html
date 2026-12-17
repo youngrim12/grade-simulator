@@ -71,7 +71,7 @@ function stats(courses){
     if (x.grade === "NP") continue;
     if (x.grade === "P"){ o.earn += cr; continue; }
     const v = G()[x.grade] ?? 0;
-    o.c += cr; o.p += vcr;
+    o.c += cr; o.p += v*cr;
     if (x.type === "전공"){ o.mc += cr; o.mp += vcr; } else { o.gc += cr; o.gp += v*cr; }
     if (x.grade !== "F") o.earn += cr;
   }
