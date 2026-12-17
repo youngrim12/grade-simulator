@@ -239,7 +239,7 @@ const all=mode=>{
     }
       result.push(c)}
    return st(result,mode)};
-const short=(n,i)=>{const m=String(n).match(/(\d)\s학년\s*(\d)/);return m?`${m[1]}-${m[2]}`:`${i+1}학기`};
+const short=(n,i)=>{const m=String(n).match(/(\d)\s*학년\s*(\d)/);return m?`${m[1]}-${m[2]}`:`${i+1}학기`};
 
 function rTabs(){$('#tabs').innerHTML=S.sems.map((s,i)=>`<button class="tab${i===S.active?' on':''}" data-tab="${i}">${esc(s.name||'이름 없음')}<small class="num">${f2(st(s.cs).g)}</small></button>`).join('')+'<button class="tab add" id="addSem">+ 학기 추가</button>'}
 function rEd(){const s=S.sems[S.active];$('#semName').value=s.name;
